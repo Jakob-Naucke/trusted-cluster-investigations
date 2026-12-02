@@ -1,0 +1,77 @@
+# Make sure /usr is copied in the host directory as well. This is supposed to be created via just file.
+# Choose the without tpm-attestor image of kbc_img to prevent errors in finding TPM handles during boot (known bug fixed in a later version of trustee-attestor (0.19.0 i believe.))
+
+# BASE fedora-coreos bootc base, pinned by digest.
+ARG BASE="quay.io/trusted-execution-clusters/fedora-coreos@sha256:6997f51fd27d1be1b5fc2e6cc3ebf16c17eb94d819b5d44ea8d6cf5f826ee773"
+ARG KBC_IMG="quay.io/trusted-execution-clusters/trustee-attester:fedora-without-tpm-v0.17.0"
+ARG CLEVIS_PIN_IMG="quay.io/trusted-execution-clusters/clevis-pin-trustee:fedora-4dcc7df"
+ARG IGNITION_IMG="quay.io/trusted-execution-clusters/ignition:fedora-af7bcce09"
+
+FROM "$KBC_IMG" as kbc
+FROM "$CLEVIS_PIN_IMG" as clevis
+FROM "$IGNITION_IMG" as ignition
+FROM "$BASE"
+
+COPY ./usr /usr
+COPY --from=kbc /usr/local/bin/trustee-attester /usr/bin/trustee-attester
+COPY --from=clevis /usr/bin/clevis-pin-trustee /usr/bin/clevis-pin-trustee
+COPY --from=clevis /usr/bin/clevis-encrypt-trustee /usr/bin/clevis-encrypt-trustee
+COPY --from=clevis /usr/bin/clevis-decrypt-trustee /usr/bin/clevis-decrypt-trustee
+COPY --from=ignition /usr/bin/ignition /usr/lib/dracut/modules.d/30ignition/ignition
+
+# Minor versions NEED TO BE SAME. patch versions may vary.
+
+# Install node bootstrap stack (kubelet/kubeadm/kubectl + cri-o), version-pinned.
+ARG K8S_VERSION=1.35.10
+ARG CRIO_VERSION=1.35.10
+
+# Repo definitions: kubelet/kubeadm/kubectl from pkgs.k8s.io core, cri-o from its OBS project.
+# Each .repo references its GPG key via gpgkey=file:///etc/pki/rpm-gpg/<name>.asc (gpgcheck=1).
+COPY k8s.repo /etc/yum.repos.d/
+COPY crio.repo /etc/yum.repos.d/
+
+# Pulling the repo GPG keys at build time (instead of baking isv-kubernetes-release.asc / crio-obs-stable.asc into the build context). The output paths MUST match the gpgkey= location in the .repo files above.
+# Tradeoff: this link may change in the future, I have kept the gpg keys in this directory at the time of this document creation.
+RUN set -xeuo pipefail && \
+    K8S_MINOR="v$(echo "$K8S_VERSION"  | cut -d. -f1-2)" && \
+    CRIO_MINOR="v$(echo "$CRIO_VERSION" | cut -d. -f1-2)" && \
+    curl -fsSL "https://pkgs.k8s.io/core:/stable:/${K8S_MINOR}/rpm/repodata/repomd.xml.key" \
+      -o /etc/pki/rpm-gpg/isv-kubernetes-release.asc && \
+    curl -fsSL "https://download.opensuse.org/repositories/isv:/cri-o:/stable:/${CRIO_MINOR}/rpm/repodata/repomd.xml.key" \
+      -o /etc/pki/rpm-gpg/crio-obs-stable.asc
+
+# Install the whole node stack in one rpm-ostree command
+RUN rpm-ostree install \
+      "kubelet-${K8S_VERSION}" \
+      "kubeadm-${K8S_VERSION}" \
+      "kubectl-${K8S_VERSION}" \
+      cri-o && \
+    rpm-ostree cleanup -m
+
+# Baking crio and kubelet as a systemd unit.
+# Symlinking systemd service config from /etc to /usr. I faced issues with /etc 3 way merge being done by bootc and deleting the unit file while initializing.
+# /usr is immutable and safer.
+RUN set -xeuo pipefail && \
+    mkdir -p /usr/lib/systemd/system/multi-user.target.wants && \
+    ln -sf ../crio.service    /usr/lib/systemd/system/multi-user.target.wants/crio.service && \
+    ln -sf ../kubelet.service /usr/lib/systemd/system/multi-user.target.wants/kubelet.service && \
+    # fail the build (not the node) if the binary or units are missing:
+    test -x /usr/bin/crio && \
+    test -f /usr/lib/systemd/system/crio.service && \
+    test -f /usr/lib/systemd/system/kubelet.service
+
+# Regenerate the initramfs so the clevis/trustee/tpm2 dracut modules are baked in.
+RUN set -xeuo pipefail && \
+    KERNEL_VERSION="$(basename $(ls -d /lib/modules/*))" && \
+    raw_args="$(lsinitrd /lib/modules/${KERNEL_VERSION}/initramfs.img | grep '^Arguments: ' | sed 's/^Arguments: //')" && \
+    stock_arguments=$(echo "$raw_args" | sed "s/'//g") && \
+    echo "Using kernel: $KERNEL_VERSION" && \
+    echo "Dracut arguments: $stock_arguments" && \
+    mkdir -p /tmp/dracut /var/roothome && \
+    dracut $stock_arguments && \
+    mv -v /boot/initramfs*.img "/lib/modules/${KERNEL_VERSION}/initramfs.img" && \
+    bootc container lint
+
+# OS name hardcoded too (was passed via justfile's label); keeps the label set on a plain podman build.
+ARG COM_COREOS_OSNAME="fedora-coreos"
+LABEL com.coreos.osname=$COM_COREOS_OSNAME

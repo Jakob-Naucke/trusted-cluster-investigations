@@ -1,0 +1,8 @@
+# crio.repo -- cri-o's own openSUSE OBS project (NOT pkgs.k8s.io; cri-o left that CDN after v1.32)
+# MINOR (v1.35) is hard-coded in the baseurl -- bump it together with K8S_VERSION/CRIO_VERSION.
+[cri-o]
+name=CRI-O (isv:cri-o:stable:v1.35)
+baseurl=https://download.opensuse.org/repositories/isv:/cri-o:/stable:/v1.35/rpm/
+gpgkey=file:///etc/pki/rpm-gpg/crio-obs-stable.asc
+enabled=1
+gpgcheck=1

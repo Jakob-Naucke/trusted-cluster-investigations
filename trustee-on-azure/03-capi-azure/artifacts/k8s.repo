@@ -1,0 +1,6 @@
+# k8s.repo
+[kubernetes]
+baseurl=https://pkgs.k8s.io/core:/stable:/v1.35/rpm/
+gpgkey=file:///etc/pki/rpm-gpg/isv-kubernetes-release.asc
+enabled=1
+gpgcheck=1
