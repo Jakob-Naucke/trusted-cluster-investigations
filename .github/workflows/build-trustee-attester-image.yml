@@ -3,7 +3,7 @@ name: "Build and push trustee-attester container image"
 env:
   NAME: "trustee-attester"
   REGISTRY: "quay.io/trusted-execution-clusters"
-  COMMIT: "v0.20.0"
+  COMMIT: "v0.22.0"
 
 on:
   push:
