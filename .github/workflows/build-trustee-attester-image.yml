@@ -53,7 +53,7 @@ jobs:
 
       - name: Build trustee-attester image (${{ matrix.tag }}-${{ matrix.variant }})
         id: build-image
-        uses: redhat-actions/buildah-build@v2
+        uses: redhat-actions/buildah-build@v3
         with:
           image: ${{ env.NAME }}
           tags: ${{ steps.generate-tag.outputs.tag }}
