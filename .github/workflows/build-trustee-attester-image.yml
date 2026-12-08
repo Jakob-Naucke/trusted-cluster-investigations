@@ -37,9 +37,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - tag: centos-stream
-            base: quay.io/centos/centos:stream9
-            variant: standard
+          - tag: c10s
+            base: quay.io/centos/centos:stream10
+            variant: tpm-and-az
             attesters: snp-attester,tdx-attester,az-snp-vtpm-attester,az-tdx-vtpm-attester,tpm-attester
     steps:
       - name: Checkout repository
