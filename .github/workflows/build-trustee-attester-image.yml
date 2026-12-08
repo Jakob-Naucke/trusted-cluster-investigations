@@ -37,10 +37,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - tag: fedora
-            base: fedora:rawhide
-            variant: standard
-            attesters: snp-attester,tdx-attester,az-snp-vtpm-attester,az-tdx-vtpm-attester,tpm-attester
           - tag: centos-stream
             base: quay.io/centos/centos:stream9
             variant: standard
