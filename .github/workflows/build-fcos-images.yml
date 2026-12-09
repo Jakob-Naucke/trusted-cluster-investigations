@@ -51,8 +51,7 @@ jobs:
         working-directory: coreos
         run: |
           mkdir -p cache 
-          sudo chown -R 1000:1000 cache
-          sudo -E env PATH=$PATH just build
+          just build
 
       - name: Push FCOS container image
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.push_image))
@@ -72,8 +71,7 @@ jobs:
       - name: Build kubevirt disk image
         working-directory: coreos
         run: |
-          sudo chown -R 1000:1000 cache
-          sudo -E env PATH=$PATH just kubevirt
+          just kubevirt
 
       - name: Push kubevirt image to registry
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.push_image))
