@@ -3,7 +3,7 @@ name: "Build and push trustee-attester container image"
 env:
   NAME: "trustee-attester"
   REGISTRY: "quay.io/trusted-execution-clusters"
-  COMMIT: "v0.20.0"
+  COMMIT: "v0.22.0"
 
 on:
   push:
@@ -37,13 +37,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - tag: fedora
-            base: fedora:rawhide
-            variant: standard
-            attesters: snp-attester,tdx-attester,az-snp-vtpm-attester,az-tdx-vtpm-attester,tpm-attester
-          - tag: centos-stream
-            base: quay.io/centos/centos:stream9
-            variant: standard
+          - tag: c10s
+            base: quay.io/centos/centos:stream10
+            variant: tpm-and-az
             attesters: snp-attester,tdx-attester,az-snp-vtpm-attester,az-tdx-vtpm-attester,tpm-attester
     steps:
       - name: Checkout repository
@@ -57,7 +53,7 @@ jobs:
 
       - name: Build trustee-attester image (${{ matrix.tag }}-${{ matrix.variant }})
         id: build-image
-        uses: redhat-actions/buildah-build@v2
+        uses: redhat-actions/buildah-build@v3
         with:
           image: ${{ env.NAME }}
           tags: ${{ steps.generate-tag.outputs.tag }}
