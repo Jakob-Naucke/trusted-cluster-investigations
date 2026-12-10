@@ -97,3 +97,24 @@ jobs:
           skopeo copy oci-archive:${KUBEVIRT_IMG} \
             docker://${{ env.REGISTRY }}/fedora-coreos-kubevirt:${DATE_TAG} \
             --dest-creds ${{ secrets.REGISTRY_USERNAME }}:${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Build Azure disk image
+        working-directory: coreos
+        run: just azure
+
+      - name: Push Azure image to registry
+        if: steps.check_push.outputs.should_push == 'true'
+        working-directory: coreos
+        run: |
+          vhd_file=$(find cache/builds/latest/x86_64 -name "fedora-coreos-*-azure.x86_64.vhd" | head -1)
+          if [ -z "$vhd_file" ]; then
+            echo "No Azure image found"
+            find cache/builds/ -type f || true
+            exit 1
+          fi
+          echo "Found: $vhd_file"
+          gzip "$vhd_file"
+          tag=$(basename "${vhd_file}" | sed -E 's/fedora-coreos-(.*)-azure.x86_64.vhd/\1/')
+          ref=${{ env.REGISTRY }}/fedora-coreos-azure:${tag}
+          podman build --build-arg FILE="${vhd_file}.gz" -t "$ref" -f azure-vhd.containerfile
+          podman push "$ref" --creds "${{ secrets.REGISTRY_USERNAME }}:${{ secrets.REGISTRY_PASSWORD }}"
