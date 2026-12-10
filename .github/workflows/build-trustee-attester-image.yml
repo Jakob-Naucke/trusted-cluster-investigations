@@ -43,7 +43,7 @@ jobs:
             attesters: snp-attester,tdx-attester,az-snp-vtpm-attester,az-tdx-vtpm-attester,tpm-attester
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Generate image tag
         id: generate-tag
@@ -67,7 +67,7 @@ jobs:
             ATTESTERS=${{ matrix.attesters }}
 
       - name: Push trustee-attester image (${{ matrix.tag }}-${{ matrix.variant }}) to registry
-        uses: redhat-actions/push-to-registry@v2
+        uses: redhat-actions/push-to-registry@v3
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && github.repository_owner == 'trusted-execution-clusters'
         with:
           image: ${{ steps.build-image.outputs.image }}
