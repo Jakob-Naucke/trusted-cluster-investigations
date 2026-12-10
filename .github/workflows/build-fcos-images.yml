@@ -37,7 +37,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Evaluate whether to push
+        id: check_push
+        run: |
+          if [[ ("${{ github.event_name }}" == 'push' && "${{ github.ref }}" == 'refs/heads/main') || "${{ github.event_name }}" == 'schedule' || ("${{ github.event_name }}" == 'workflow_dispatch' && ("${{ github.ref }}" == 'refs/heads/main' || "${{ inputs.push_image  }}")) ]]; then
+            echo "should_push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_push=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Enable KVM
         run: |
@@ -51,11 +60,10 @@ jobs:
         working-directory: coreos
         run: |
           mkdir -p cache 
-          sudo chown -R 1000:1000 cache
-          sudo -E env PATH=$PATH just build
+          just build
 
       - name: Push FCOS container image
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.push_image))
+        if: steps.check_push.outputs.should_push == 'true'
         working-directory: coreos
         run: |
           FCOS_IMG=$(find cache/builds/latest/x86_64 -name "*-ostree.*.ociarchive" | head -1)
@@ -72,11 +80,10 @@ jobs:
       - name: Build kubevirt disk image
         working-directory: coreos
         run: |
-          sudo chown -R 1000:1000 cache
-          sudo -E env PATH=$PATH just kubevirt
+          just kubevirt
 
       - name: Push kubevirt image to registry
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.push_image))
+        if: steps.check_push.outputs.should_push == 'true'
         working-directory: coreos
         run: |
           KUBEVIRT_IMG=$(find cache/builds/latest/x86_64 -name "*-kubevirt.*.ociarchive" | head -1)
@@ -90,3 +97,24 @@ jobs:
           skopeo copy oci-archive:${KUBEVIRT_IMG} \
             docker://${{ env.REGISTRY }}/fedora-coreos-kubevirt:${DATE_TAG} \
             --dest-creds ${{ secrets.REGISTRY_USERNAME }}:${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Build Azure disk image
+        working-directory: coreos
+        run: just azure
+
+      - name: Push Azure image to registry
+        if: steps.check_push.outputs.should_push == 'true'
+        working-directory: coreos
+        run: |
+          vhd_file=$(find cache/builds/latest/x86_64 -name "fedora-coreos-*-azure.x86_64.vhd" | head -1)
+          if [ -z "$vhd_file" ]; then
+            echo "No Azure image found"
+            find cache/builds/ -type f || true
+            exit 1
+          fi
+          echo "Found: $vhd_file"
+          gzip "$vhd_file"
+          tag=$(basename "${vhd_file}" | sed -E 's/fedora-coreos-(.*)-azure.x86_64.vhd/\1/')
+          ref=${{ env.REGISTRY }}/fedora-coreos-azure:${tag}
+          podman build --build-arg FILE="${vhd_file}.gz" -t "$ref" -f azure-vhd.containerfile
+          podman push "$ref" --creds "${{ secrets.REGISTRY_USERNAME }}:${{ secrets.REGISTRY_PASSWORD }}"
