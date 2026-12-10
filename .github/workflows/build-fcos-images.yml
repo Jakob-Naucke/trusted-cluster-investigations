@@ -39,6 +39,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Evaluate whether to push
+        id: check_push
+        run: |
+          if [[ ("${{ github.event_name }}" == 'push' && "${{ github.ref }}" == 'refs/heads/main') || "${{ github.event_name }}" == 'schedule' || ("${{ github.event_name }}" == 'workflow_dispatch' && ("${{ github.ref }}" == 'refs/heads/main' || "${{ inputs.push_image  }}")) ]]; then
+            echo "should_push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_push=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Enable KVM
         run: |
           sudo modprobe kvm
@@ -54,7 +63,7 @@ jobs:
           just build
 
       - name: Push FCOS container image
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.push_image))
+        if: steps.check_push.outputs.should_push == 'true'
         working-directory: coreos
         run: |
           FCOS_IMG=$(find cache/builds/latest/x86_64 -name "*-ostree.*.ociarchive" | head -1)
@@ -74,7 +83,7 @@ jobs:
           just kubevirt
 
       - name: Push kubevirt image to registry
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.push_image))
+        if: steps.check_push.outputs.should_push == 'true'
         working-directory: coreos
         run: |
           KUBEVIRT_IMG=$(find cache/builds/latest/x86_64 -name "*-kubevirt.*.ociarchive" | head -1)
