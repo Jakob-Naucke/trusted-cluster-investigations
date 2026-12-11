@@ -37,6 +37,10 @@ jobs:
     strategy:
       matrix:
         include:
+          - tag: f45
+            base: fedora:45
+            variant: tpm-and-az
+            attesters: snp-attester,tdx-attester,az-snp-vtpm-attester,az-tdx-vtpm-attester,tpm-attester
           - tag: c10s
             base: quay.io/centos/centos:stream10
             variant: tpm-and-az
